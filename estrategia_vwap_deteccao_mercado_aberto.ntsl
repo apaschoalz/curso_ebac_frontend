@@ -1,0 +1,94 @@
+{==============================================================================
+  ESTRATÉGIA VWAP COM DETECÇÃO DE ABERTURA DE MERCADO
+
+  Melhorias implementadas:
+  1. Detecta quando o ativo sai do leilão (Volume > 0)
+  2. Verifica horário mínimo para envio de ordens (10:00)
+  3. Garante que o mercado está realmente aberto antes de calcular VWAP
+  4. Implementa flags de controle mais robustas
+
+  Baseado nas melhores práticas NTSL:
+  - Detecção de primeiro candle do dia
+  - Verificação de volume para confirmar saída do leilão
+  - Controle de horário para evitar ordens durante pré-abertura
+==============================================================================}
+
+input
+  fStandardDeviation(0.09);  // Desvio percentual do VWAP para zonas de compra/venda
+  iOffsetPoints(2);          // Offset em pontos das linhas VWAP para ordens limite
+  iMinHour(10);              // Horário mínimo para envio de ordens (10:00 = abertura B3)
+  iMinMinute(0);             // Minuto mínimo (0 = no início da hora)
+  iMinVolume(100);           // Volume mínimo para confirmar mercado aberto
+
+var
+  fvwap, vwapBuy, vwapSell : Float;  // VWAP e níveis de threshold
+  fBuyPrice, fSellPrice : Float;      // Preços fixos das ordens limite
+  bPricesCalculated : Boolean;        // Flag para controlar cálculo de preços
+  bMarketOpen : Boolean;              // Flag para confirmar mercado aberto
+  iLastDate : Integer;                // Controle para novo dia de negociação
+  iCurrentHour : Integer;             // Hora atual
+  iCurrentMinute : Integer;           // Minuto atual
+  fCurrentVolume : Float;             // Volume atual
+
+begin
+  // ========== DETECÇÃO DE NOVO DIA ==========
+  // Reseta todas as flags quando muda o dia
+  if Date <> iLastDate then
+  begin
+    iLastDate := Date;
+    bPricesCalculated := False;  // Reset flag de preços calculados
+    bMarketOpen := False;        // Reset flag de mercado aberto
+  end;
+
+  // ========== DETECÇÃO DE ABERTURA DE MERCADO ==========
+  // Verifica se o mercado está realmente aberto (saiu do leilão)
+  if not bMarketOpen then
+  begin
+    iCurrentHour := Hour;
+    iCurrentMinute := Minute;
+    fCurrentVolume := Volume;
+
+    // CONDIÇÕES para confirmar mercado aberto:
+    // 1. Volume > 0 (indica que saiu do leilão - durante leilão Volume = 0)
+    // 2. Horário >= horário mínimo configurado
+    // 3. Volume >= volume mínimo (evita falsos positivos)
+    if (fCurrentVolume > 0) and
+       (iCurrentHour > iMinHour or (iCurrentHour = iMinHour and iCurrentMinute >= iMinMinute)) and
+       (fCurrentVolume >= iMinVolume) then
+    begin
+      bMarketOpen := True;  // Mercado confirmado como aberto!
+    end;
+  end;
+
+  // ========== CÁLCULO DOS PREÇOS FIXOS (APENAS UMA VEZ) ==========
+  // Calcula os preços FIXOS apenas UMA VEZ quando:
+  // - Mercado está aberto (saiu do leilão)
+  // - Preços ainda não foram calculados
+  // - Posição está zerada
+  if bMarketOpen and not bPricesCalculated and (Position = 0) then
+  begin
+    // Calcula VWAP e zonas
+    fvwap := VWAP(1);
+    vwapBuy := fvwap * (1 - (fStandardDeviation / 100));
+    vwapSell := fvwap * (1 + (fStandardDeviation / 100));
+
+    // Define preços FIXOS das ordens limite (offset de 2 pontos)
+    // Estes preços permanecerão os mesmos durante todo o dia!
+    fBuyPrice := vwapBuy - iOffsetPoints;   // 2 pontos ABAIXO da linha de compra
+    fSellPrice := vwapSell + iOffsetPoints; // 2 pontos ACIMA da linha de venda
+
+    bPricesCalculated := True;  // Preços agora estão fixos para o dia
+  end;
+
+  // ========== ENVIO DAS ORDENS ==========
+  // Mantém enviando as MESMAS ordens a cada barra enquanto:
+  // - Mercado está aberto
+  // - Preços já foram calculados
+  // - Posição está zerada
+  // Isso mantém as ordens ativas até serem executadas
+  if bMarketOpen and bPricesCalculated and (Position = 0) then
+  begin
+    BuyLimit(fBuyPrice);        // Mesmo preço a cada barra
+    SellShortLimit(fSellPrice); // Mesmo preço a cada barra
+  end;
+end;
