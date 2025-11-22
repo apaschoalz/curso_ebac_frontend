@@ -38,13 +38,17 @@ end;
 ### 2. Verificação de Horário
 
 ```pascal
-iCurrentHour := Hour;     // Hora atual (0-23)
-iCurrentMinute := Minute; // Minuto atual (0-59)
+var
+  iCurrentTime : Integer;
 
-// B3 abre às 10:00
-if (iCurrentHour > 10) or (iCurrentHour = 10 and iCurrentMinute >= 0) then
 begin
-  // Horário de mercado aberto
+  iCurrentTime := Time();  // Formato HHMM (exemplo: 1030 = 10:30)
+
+  // B3 abre às 10:00 (1000 em formato HHMM)
+  if iCurrentTime >= 1000 then
+  begin
+    // Horário de mercado aberto
+  end;
 end;
 ```
 
@@ -70,8 +74,7 @@ end;
 
 ```pascal
 bMarketOpen : Boolean;      // Flag para confirmar mercado aberto
-iMinHour(10);              // Parâmetro: horário mínimo (10:00)
-iMinMinute(0);             // Parâmetro: minuto mínimo
+iMinTime(1000);            // Parâmetro: horário mínimo em formato HHMM (1000 = 10:00)
 iMinVolume(100);           // Parâmetro: volume mínimo para confirmar
 ```
 
@@ -80,17 +83,14 @@ iMinVolume(100);           // Parâmetro: volume mínimo para confirmar
 ```pascal
 if not bMarketOpen then
 begin
-  iCurrentHour := Hour;
-  iCurrentMinute := Minute;
+  iCurrentTime := Time();      // Formato HHMM
   fCurrentVolume := Volume;
 
   // TRIPLA VERIFICAÇÃO:
   // 1. Volume > 0 (saiu do leilão)
-  // 2. Horário >= 10:00
+  // 2. Horário >= 10:00 (1000 em formato HHMM)
   // 3. Volume >= mínimo configurado
-  if (fCurrentVolume > 0) and
-     (iCurrentHour > iMinHour or (iCurrentHour = iMinHour and iCurrentMinute >= iMinMinute)) and
-     (fCurrentVolume >= iMinVolume) then
+  if (fCurrentVolume > 0) and (iCurrentTime >= iMinTime) and (fCurrentVolume >= iMinVolume) then
   begin
     bMarketOpen := True;  // ✅ MERCADO CONFIRMADO COMO ABERTO
   end;
@@ -141,10 +141,12 @@ end;
 - **`VolFinal`**: Volume no final do período
 
 ### Funções de Tempo
-- **`Date()`**: Data atual no formato inteiro (AAAAMMDD)
-- **`Time()`**: Horário atual no formato HHMM (ex: 1030 = 10:30)
-- **`Hour()`**: Hora atual (0-23)
-- **`Minute()`**: Minuto atual (0-59)
+- **`Date()`**: Data atual no formato inteiro (AAAAMMDD - ex: 20250122)
+- **`Time()`**: Horário atual no formato HHMM (ex: 1030 = 10:30, 1545 = 15:45)
+- **`TimeExchange()`**: Horário no fuso da bolsa (formato HHMM)
+
+**⚠️ IMPORTANTE**: As funções `Hour()` e `Minute()` **NÃO EXISTEM** em NTSL!
+Use apenas `Time()` que retorna formato HHMM (exemplo: 1000 = 10:00)
 
 ### Funções de Ordem
 - **`BuyLimit(Preco)`**: Ordem de compra limitada
@@ -167,8 +169,7 @@ A estratégia possui parâmetros `input` que podem ser ajustados sem alterar o c
 ```pascal
 fStandardDeviation(0.09)  // 0.09 = 9% de desvio do VWAP
 iOffsetPoints(2)          // 2 pontos de offset das linhas
-iMinHour(10)              // Horário mínimo: 10h (B3)
-iMinMinute(0)             // Minuto mínimo: 0
+iMinTime(1000)            // Horário mínimo: 1000 = 10:00 (abertura B3)
 iMinVolume(100)           // Volume mínimo para confirmar abertura
 ```
 
@@ -247,7 +248,7 @@ var fBuyPrice, fSellPrice, fVWAP : Float;
 **Possíveis causas:**
 1. `bMarketOpen = False` (mercado ainda em leilão)
 2. `Volume = 0` (sem negócios)
-3. `Hour < iMinHour` (antes do horário mínimo)
+3. `Time() < iMinTime` (antes do horário mínimo, exemplo: Time() = 0945 < 1000)
 4. `Position <> 0` (já possui posição)
 
 ### Problema: Preços recalculam todo dia

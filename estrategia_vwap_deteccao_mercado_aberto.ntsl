@@ -11,13 +11,14 @@
   - Detecção de primeiro candle do dia
   - Verificação de volume para confirmar saída do leilão
   - Controle de horário para evitar ordens durante pré-abertura
+
+  NOTA: Time() retorna formato HHMM (1000 = 10:00, 1530 = 15:30)
 ==============================================================================}
 
 input
   fStandardDeviation(0.09);  // Desvio percentual do VWAP para zonas de compra/venda
   iOffsetPoints(2);          // Offset em pontos das linhas VWAP para ordens limite
-  iMinHour(10);              // Horário mínimo para envio de ordens (10:00 = abertura B3)
-  iMinMinute(0);             // Minuto mínimo (0 = no início da hora)
+  iMinTime(1000);            // Horário mínimo para envio de ordens (1000 = 10:00 = abertura B3)
   iMinVolume(100);           // Volume mínimo para confirmar mercado aberto
 
 var
@@ -26,8 +27,7 @@ var
   bPricesCalculated : Boolean;        // Flag para controlar cálculo de preços
   bMarketOpen : Boolean;              // Flag para confirmar mercado aberto
   iLastDate : Integer;                // Controle para novo dia de negociação
-  iCurrentHour : Integer;             // Hora atual
-  iCurrentMinute : Integer;           // Minuto atual
+  iCurrentTime : Integer;             // Horário atual (formato HHMM)
   fCurrentVolume : Float;             // Volume atual
 
 begin
@@ -44,17 +44,14 @@ begin
   // Verifica se o mercado está realmente aberto (saiu do leilão)
   if not bMarketOpen then
   begin
-    iCurrentHour := Hour;
-    iCurrentMinute := Minute;
+    iCurrentTime := Time();
     fCurrentVolume := Volume;
 
     // CONDIÇÕES para confirmar mercado aberto:
     // 1. Volume > 0 (indica que saiu do leilão - durante leilão Volume = 0)
-    // 2. Horário >= horário mínimo configurado
+    // 2. Horário >= horário mínimo configurado (exemplo: 1000 = 10:00)
     // 3. Volume >= volume mínimo (evita falsos positivos)
-    if (fCurrentVolume > 0) and
-       (iCurrentHour > iMinHour or (iCurrentHour = iMinHour and iCurrentMinute >= iMinMinute)) and
-       (fCurrentVolume >= iMinVolume) then
+    if (fCurrentVolume > 0) and (iCurrentTime >= iMinTime) and (fCurrentVolume >= iMinVolume) then
     begin
       bMarketOpen := True;  // Mercado confirmado como aberto!
     end;
